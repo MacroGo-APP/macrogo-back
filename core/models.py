@@ -87,6 +87,10 @@ class DietDayUser(models.Model):
     workout_active = models.BooleanField(default=False) 
     cardio_active = models.BooleanField(default=False)
 
+    # "Foto" das metas deste dia. Dias passados ficam congelados e não mudam
+    # quando o usuário altera as metas (só vale de hoje em diante).
+    goals = models.JSONField(null=True, blank=True)
+
     class Meta:
         unique_together = ('user', 'date')
         db_table = 'diet_day_user'
@@ -167,6 +171,7 @@ class HydraDayUser(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     date = models.DateField()
     ml = models.IntegerField(default=0) 
+    goal = models.IntegerField(null=True, blank=True)  # meta de água congelada do dia
 
     class Meta:
         unique_together = ('user', 'date')

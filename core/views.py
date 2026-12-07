@@ -7,6 +7,7 @@ from .models import (
     User, Macros, Muscle, Cardio, DietUser, TrainingDays, 
     Day, Training, DietDayUser
 )
+from .goals import today as local_today, current_goals, freeze_past_goals
 
 
 WEEKDAY_MAP = {
@@ -33,7 +34,7 @@ def _recalculate_basal_diet(user):
         training = Training.objects.get_or_create(user=user)[0]
     except Macros.DoesNotExist: return
 
-    today = date.today()
+    today = local_today()
     age = today.year - user.birth_date.year - ((today.month, today.day) < (user.birth_date.month, user.birth_date.day))
     weight, height = float(user.weight), float(user.height)
 
@@ -55,7 +56,7 @@ def _recalculate_basal_diet(user):
 
 def _sync_future_toggles(user, has_muscle, has_cardio):
     """Desativa treinos em dias futuros se o plano for removido."""
-    future_days = DietDayUser.objects.filter(user=user, date__gte=date.today())
+    future_days = DietDayUser.objects.filter(user=user, date__gte=local_today())
     updates = {}
     if not has_muscle: updates['workout_active'] = False
     if not has_cardio: updates['cardio_active'] = False
@@ -79,14 +80,14 @@ class HomeDataView(APIView):
                 defaults={'workout_active': has_muscle, 'cardio_active': has_cardio}
             )
 
-            goals = {}
-            for plan in DietUser.objects.filter(user=user):
-                key = {'Basal': 'basal', 'Adicional Musculação': 'muscle', 'Adicional Cardio': 'cardio'}.get(plan.type)
-                if key:
-                    goals[key] = {
-                        "calories": plan.calories, "protein": plan.protein,
-                        "carbs": plan.carbo, "fat": plan.fat
-                    }
+            # Dias passados usam a foto das metas daquele dia (não mudam mais).
+            if target_date < local_today():
+                if diet_day.goals is None:
+                    diet_day.goals = current_goals(user)
+                    diet_day.save(update_fields=['goals'])
+                goals = diet_day.goals or {}
+            else:
+                goals = current_goals(user)
 
             return Response({
                 "consumed": {
@@ -94,7 +95,8 @@ class HomeDataView(APIView):
                     "carbs": diet_day.total_carbs, "fat": diet_day.total_fat
                 },
                 "goals": goals,
-                "toggles": {"muscle": diet_day.workout_active, "cardio": diet_day.cardio_active}
+                "toggles": {"muscle": diet_day.workout_active, "cardio": diet_day.cardio_active},
+                "is_past": target_date < local_today()
             })
         except User.DoesNotExist: return Response({"error": "Usuário não encontrado"}, status=404)
         except Exception as e: return Response({"error": str(e)}, status=500)
@@ -104,6 +106,8 @@ class ToggleDayStatusView(APIView):
         try:
             user = User.objects.get(id=request.data.get('user_id'))
             date_obj = datetime.strptime(request.data.get('date'), '%Y-%m-%d').date()
+            if date_obj < local_today():
+                return Response({"error": "Não é possível alterar as metas de um dia que já passou."}, status=400)
             day, _ = DietDayUser.objects.get_or_create(user=user, date=date_obj)
             
             if request.data.get('type') == 'muscle': day.workout_active = request.data.get('status')
@@ -142,6 +146,7 @@ class WorkoutInfoView(APIView):
         data, user = request.data, get_object_or_404(User, id=user_id)
         try:
             with transaction.atomic():
+                freeze_past_goals(user)  # dias passados não mudam
                 map_obj = {'perder_gordura': 'Perder Peso', 'manter_peso': 'Manter Peso', 'ganhar_massa': 'Ganhar Peso'}
                 Macros.objects.update_or_create(user=user, defaults={
                     'objective': map_obj.get(data.get('objective'), 'Manter Peso'),
@@ -182,6 +187,7 @@ class MacroUpdateView(APIView):
         try:
             user = User.objects.get(id=user_id)
             macros = Macros.objects.get(user=user)
+            freeze_past_goals(user)  # dias passados não mudam
             if 'ProteinRatio' in request.data: macros.protein = request.data['ProteinRatio']
             if 'FatRatio' in request.data: macros.fat = request.data['FatRatio']
             macros.save()

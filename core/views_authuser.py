@@ -7,6 +7,7 @@ from datetime import datetime
 from decimal import Decimal
 from datetime import datetime
 from core.views import _recalculate_basal_diet
+from .goals import freeze_past_goals
 from .models import (
     User, Macros, Training, HydraUser
 )
@@ -21,6 +22,7 @@ class UserUpdateView(APIView):
         data, user = request.data, get_object_or_404(User, id=user_id)
         try:
             recalc = False
+            freeze_past_goals(user)  # dias passados não mudam
             if 'name' in data: user.name = data['name']
             if 'email' in data: user.email = data['email']
             if 'password' in data: user.set_password(data['password'])
