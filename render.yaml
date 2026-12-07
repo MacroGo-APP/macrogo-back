@@ -16,7 +16,5 @@ services:
         sync: false   # cole a connection string do Neon/Supabase
       - key: GEMINI_KEY
         sync: false
-      - key: FATSECRET_CLIENT_ID
-        sync: false
-      - key: FATSECRET_CLIENT_SECRET
+      - key: USDA_API_KEY
         sync: false

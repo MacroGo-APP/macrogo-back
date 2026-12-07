@@ -3,9 +3,9 @@ from rest_framework.response import Response
 from rest_framework import status
 from dataclasses import asdict
 
-from .keys import GEMINI_KEY, FATSECRET_CLIENT_ID, FATSECRET_CLIENT_SECRET
+from .keys import GEMINI_KEY, USDA_API_KEY
 
-from .utils_ai import FatSecretClient, SmartFoodParser, NutritionCalculator
+from .utils_ai import USDAClient, SmartFoodParser, NutritionCalculator
 
 class CalculateMacrosView(APIView):
     def post(self, request):
@@ -15,9 +15,9 @@ class CalculateMacrosView(APIView):
             return Response({"error": "Texto não fornecido"}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            fs_client = FatSecretClient(FATSECRET_CLIENT_ID, FATSECRET_CLIENT_SECRET)
+            usda_client = USDAClient(USDA_API_KEY)
             parser = SmartFoodParser(GEMINI_KEY)
-            calculator = NutritionCalculator(fs_client)
+            calculator = NutritionCalculator(usda_client)
 
             print(f"Processando IA para: {user_text}")
             items_data = parser.parse(user_text)
